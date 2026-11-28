@@ -1,0 +1,28 @@
+.sheet-overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: flex-end; justify-content: center; background: rgba(5, 8, 12, .62); backdrop-filter: blur(6px); animation: sheet-fade .2s ease; }
+.sheet { width: 100%; max-width: 480px; max-height: 94dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 10px 20px calc(24px + env(safe-area-inset-bottom, 0px)); animation: sheet-rise .3s cubic-bezier(.2, .8, .2, 1); }
+.sheet-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto 14px; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; }
+.sheet-head h2 { margin: 0; font: 600 20px var(--display); }
+.sheet-close { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--muted); }
+
+.amount-field { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 22px 0 18px; }
+.amount-field span { font: 500 30px var(--display); color: var(--muted); }
+.amount-field input { width: 6ch; min-width: 2ch; max-width: 70%; field-sizing: content; background: none; border: 0; outline: 0; padding: 0; font: 600 52px/1 var(--display); letter-spacing: -.02em; font-variant-numeric: lining-nums; }
+.amount-field input::placeholder { color: var(--line-strong); }
+.amount-field input::-webkit-inner-spin-button { display: none; }
+
+.field { width: 100%; padding: 14px 16px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; outline: 0; }
+.field:focus { border-color: var(--accent); }
+.sheet-label { margin: 18px 0 8px; color: var(--muted); font-size: 13px; }
+.cat-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-chip { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-size: 14px; font-weight: 600; color: var(--muted); }
+.cat-chip i { width: 8px; height: 8px; border-radius: 50%; }
+.cat-chip.on { color: var(--text); }
+
+.sheet-actions { display: flex; gap: 10px; margin-top: 24px; }
+.sheet-save { flex: 1; }
+.sheet-save:disabled { opacity: .4; cursor: not-allowed; }
+.sheet-delete { width: 50px; padding: 0; }
+
+@keyframes sheet-rise { from { transform: translateY(40px); opacity: 0; } }
+@keyframes sheet-fade { from { opacity: 0; } }

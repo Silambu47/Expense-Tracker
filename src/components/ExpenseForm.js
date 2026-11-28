@@ -1,196 +1,85 @@
-import { useState } from "react";
-import "./ExpenseForm.css";
+import { useState } from 'react';
+import ExpenseSheet from './ExpenseSheet';
+import TxnRow from './TxnRow';
+import { Icon } from './icons';
+import { inr, dayKey, todayKey } from './utils';
+import './ExpenseForm.css';
 
-function ExpenseForm({ onSaveExpenseData, expenses = [], updateExpense }) {
-    const [enteredDescription, setEnteredDescription] = useState("");
-    const [enteredAmount, setEnteredAmount] = useState("");
-    const [enteredDate, setEnteredDate] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState("");
-    const [editingId, setEditingId] = useState(null);
+function ExpenseForm({ onSaveExpenseData, expenses = [], updateExpense, deleteExpense }) {
+  const [sheet, setSheet] = useState(null); // null = closed, {} = new, expense = edit
 
-    const categories = [
-        "Food",
-        "Transport",
-        "Entertainment",
-        "Movies",
-        "Office",
-        "Health",
-        "Shopping",
-        "Utilities",
-        "Others"
-    ];
+  const total = expenses.reduce((s, e) => s + Number(e.amount), 0);
+  const month = todayKey().slice(0, 7);
+  const monthTotal = expenses
+    .filter((e) => dayKey(e.date).startsWith(month))
+    .reduce((s, e) => s + Number(e.amount), 0);
+  const categoriesUsed = new Set(expenses.map((e) => e.category)).size;
+  const recent = [...expenses].slice(-5).reverse();
 
+  const save = (data) => {
+    if (sheet?.id) updateExpense(sheet.id, data);
+    else onSaveExpenseData(data);
+    setSheet(null);
+  };
 
-
-    const submitHandler = (event) => {
-        event.preventDefault();
-
-        if (
-            enteredDescription.trim() === "" ||
-            enteredAmount <= 0 ||
-            !enteredDate ||
-            selectedCategory.trim() === ""
-        ) {
-            return;
-        }
-
-        const expenseData = {
-            description: enteredDescription,
-            amount: +enteredAmount,
-            date: new Date(enteredDate),
-            category: selectedCategory,
-        };
-
-        if (editingId) {
-            updateExpense(editingId, expenseData);
-        } else {
-            onSaveExpenseData(expenseData);
-        }
-
-        // Reset form
-        setEnteredDescription("");
-        setEnteredAmount("");
-        setEnteredDate("");
-        setSelectedCategory("");
-        setEditingId(null);
-        setShowForm(false);
+  const onFileSelected = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target.result);
+        if (!Array.isArray(data)) return alert('Upload a JSON file containing an array of expenses.');
+        data.forEach((x) => {
+          if (x.description && x.amount && x.date && x.category) {
+            onSaveExpenseData({ description: x.description, amount: Number(x.amount), date: new Date(x.date), category: x.category });
+          }
+        });
+      } catch {
+        alert('That file could not be read. Check that it is valid JSON.');
+      }
     };
+    reader.readAsText(file);
+    event.target.value = '';
+  };
 
-    const [showForm, setShowForm] = useState(false);
-
-    const clicked = () => {
-        setShowForm(true);
-    };
-
-    const handleEdit = (expense) => {
-        setEnteredDescription(expense.description);
-        setEnteredAmount(expense.amount);
-
-        // Handle date conversion properly
-        const date = expense.date instanceof Date ? expense.date : new Date(expense.date);
-        setEnteredDate(date.toISOString().split('T')[0]);
-
-        setSelectedCategory(expense.category);
-        setEditingId(expense.id);
-        setShowForm(true);
-    };
-
-    const totalExpenses = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
-    const totalTransactions = expenses.length;
-    const categoriesUsed = new Set(expenses.map(e => e.category)).size;
-
-    // Get last 1 added expenses
-    const recentExpenses = [...expenses].slice(-1).reverse();
-
-    return (
-        <div>
-            <div className="stats-container">
-                <div className="stat-card">
-                    <div className="stat-label">Total Expenses</div>
-                    <div className="stat-value">INR {totalExpenses.toFixed(2)}</div>
-                </div>
-                <div className="stat-card">
-                    <div className="stat-label">Transactions</div>
-                    <div className="stat-value">{totalTransactions}</div>
-                </div>
-                <div className="stat-card">
-                    <div className="stat-label">Categories Used</div>
-                    <div className="stat-value">{categoriesUsed}</div>
-                </div>
-            </div>
-            <div className="add-expense-section">
-                <h2>Add Expense</h2>
-                <button onClick={clicked} className="btn-add-expense">
-                    <span>+</span> Add Expense
-                </button>
-            </div>
-
-            {/* Recent Activities */}
-            {recentExpenses.length > 0 && (
-                <div className="recent-activities">
-                    <h3>Recent Activities</h3>
-                    <div className="recent-list">
-                        {recentExpenses.map((expense) => (
-                            <div key={expense.id} className="recent-item">
-                                <div className="recent-info">
-                                    <div className="recent-category">{expense.category}</div>
-                                    <div className="recent-description">{expense.description}</div>
-                                    <div className="recent-date">
-                                        {new Date(expense.date).toLocaleDateString()}
-                                    </div>
-                                </div>
-                                <div className="recent-actions">
-                                    <div className="recent-amount">₹{Number(expense.amount).toFixed(2)}</div>
-                                    <button
-                                        className="btn-edit-recent"
-                                        onClick={() => handleEdit(expense)}
-                                        title="Edit expense"
-                                    >
-                                        👁️
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {showForm && (
-                <div className="modal-overlay" onClick={() => setShowForm(false)}>
-                    <form onSubmit={submitHandler} className="modal-form" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2>{editingId ? 'Edit Expense' : 'Add Expense'}</h2>
-                            <button type="button" className="close-btn" onClick={() => {
-                                setShowForm(false);
-                                setEditingId(null);
-                                setEnteredDescription("");
-                                setEnteredAmount("");
-                                setEnteredDate("");
-                                setSelectedCategory("");
-                            }}>×</button>
-                        </div>
-                        <div className="modal-controls">
-                            <input
-                                type="text"
-                                placeholder="Description"
-                                value={enteredDescription}
-                                onChange={(e) => setEnteredDescription(e.target.value)}
-                                required
-                            />
-                            <input
-                                type="number"
-                                placeholder="Amount"
-                                min="0.01"
-                                step="0.01"
-                                value={enteredAmount}
-                                onChange={(e) => setEnteredAmount(e.target.value)}
-                                required
-                            />
-                            <select
-                                value={selectedCategory}
-                                onChange={(e) => setSelectedCategory(e.target.value)}
-                                required
-                            >
-                                <option value="">Select Category</option>
-                                {categories.map((category) => (
-                                    <option key={category} value={category}>
-                                        {category}
-                                    </option>
-                                ))}
-                            </select>
-                            <input
-                                type="date"
-                                value={enteredDate}
-                                onChange={(e) => setEnteredDate(e.target.value)}
-                                required
-                            />
-                        </div>
-                        <button type="submit" className="btn-save">Save</button>
-                    </form>
-                </div>
-            )}
+  return (
+    <div className="home">
+      <section className="hero">
+        <div className="hero-label">Spent this month</div>
+        <div className="hero-amount">{inr(monthTotal)}</div>
+        <div className="hero-stats">
+          <div><b>{inr(total)}</b><span>All time</span></div>
+          <div><b>{expenses.length}</b><span>Transactions</span></div>
+          <div><b>{categoriesUsed}</b><span>Categories</span></div>
         </div>
-    );
-}
+      </section>
 
+      <div className="home-actions">
+        <button type="button" className="btn btn-primary" onClick={() => setSheet({})}>
+          <Icon name="plus" size={20} /> Add expense
+        </button>
+        <label className="btn" title="Import from a JSON file">
+          <Icon name="upload" size={19} /> Import
+          <input type="file" accept=".json,application/json" onChange={onFileSelected} hidden />
+        </label>
+      </div>
+
+      <div className="section-head"><h2>Recent</h2></div>
+      {recent.length === 0 ? (
+        <div className="empty"><b>Nothing here yet</b>Add your first expense to start tracking.</div>
+      ) : (
+        <div className="card txn-list recent-card">
+          {recent.map((e) => <TxnRow key={e.id} expense={e} showDate onClick={() => setSheet(e)} />)}
+        </div>
+      )}
+
+      {sheet && (
+        <ExpenseSheet key={sheet.id || 'new'} expense={sheet} onSave={save}
+          onDelete={sheet.id && deleteExpense ? () => { deleteExpense(sheet.id); setSheet(null); } : undefined}
+          onClose={() => setSheet(null)} />
+      )}
+    </div>
+  );
+}
 export default ExpenseForm;

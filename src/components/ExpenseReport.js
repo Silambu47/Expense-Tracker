@@ -1,366 +1,111 @@
-import { BarChart, Bar, PieChart, Pie, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
-import { useState, useEffect } from 'react';
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { Icon } from './icons';
+import { colorOf, inr, inrShort, dayKey } from './utils';
 import './ExpenseReport.css';
 
+const tip = {
+  contentStyle: { background: '#1b2330', border: '1px solid rgba(255,255,255,.13)', borderRadius: 12, fontSize: 13 },
+  itemStyle: { color: '#eef1f6' },
+  labelStyle: { color: '#8c97a9' },
+  cursor: { fill: 'rgba(255,255,255,.05)' },
+};
+
 function ExpenseReport({ expenses }) {
-    const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
-    const chartHeight = isMobile ? 300 : 360;
+  const total = expenses.reduce((s, e) => s + Number(e.amount), 0);
+  const avg = expenses.length ? total / expenses.length : 0;
+  const highest = expenses.length ? Math.max(...expenses.map((e) => Number(e.amount))) : 0;
 
-    useEffect(() => {
-        const handleResize = () => {
-            setIsMobile(window.innerWidth <= 768);
-        };
+  const byCategory = Object.entries(
+    expenses.reduce((acc, e) => ({ ...acc, [e.category]: (acc[e.category] || 0) + Number(e.amount) }), {})
+  ).map(([name, value]) => ({ name, value, count: expenses.filter((e) => e.category === name).length }))
+    .sort((a, b) => b.value - a.value);
 
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, []);
+  const byMonth = Object.entries(
+    expenses.reduce((acc, e) => { const k = dayKey(e.date).slice(0, 7); acc[k] = (acc[k] || 0) + Number(e.amount); return acc; }, {})
+  ).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-6)
+    .map(([k, amount]) => ({ month: new Date(k + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' }), amount }));
 
-    // Export to CSV function
-    const exportToCSV = () => {
-        if (expenses.length === 0) return;
+  const top = byCategory[0];
+  const topPct = top ? (top.value / total) * 100 : 0;
 
-        // Create CSV with proper formatting
-        const headers = ['Category', 'Description', 'Amount', 'Date'];
-        const rows = expenses.map(expense => {
-            const date = expense.date instanceof Date ? expense.date : new Date(expense.date);
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const day = String(date.getDate()).padStart(2, '0');
-            const year = date.getFullYear();
-            const formattedDate = `${month}/${day}/${year}`;
+  const exportToCSV = () => {
+    if (!expenses.length) return;
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = expenses.map((e) => [esc(e.category), esc(e.description), e.amount, dayKey(e.date)].join(','));
+    const csv = ['Category,Description,Amount,Date', ...rows].join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `expenses_${dayKey(new Date())}.csv` });
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
-            return [
-                expense.category.replace(/"/g, '""'),
-                expense.description.replace(/"/g, '""'),
-                expense.amount,
-                formattedDate
-            ];
-        });
+  if (!expenses.length) {
+    return <div className="empty"><b>No data yet</b>Add some expenses to see your reports.</div>;
+  }
 
-        const csvContent = [
-            headers.join(','),
-            ...rows.map(row => {
-                return [
-                    `"${row[0]}"`,
-                    `"${row[1]}"`,
-                    row[2],
-                    row[3]
-                ].join(',');
-            })
-        ].join('\r\n');
+  return (
+    <div className="report">
+      <div className="report-tiles">
+        <div className="tile"><span>Total</span><b>{inrShort(total)}</b></div>
+        <div className="tile"><span>Average</span><b>{inrShort(avg)}</b></div>
+        <div className="tile"><span>Highest</span><b>{inrShort(highest)}</b></div>
+      </div>
 
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.setAttribute('href', url);
-        link.setAttribute('download', `expenses_${new Date().toISOString().split('T')[0]}.csv`);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
-
-    // Calculate category-wise expenses
-    const categoryData = expenses.reduce((acc, expense) => {
-        const category = expense.category;
-        const amount = Number(expense.amount);
-
-        if (acc[category]) {
-            acc[category] += amount;
-        } else {
-            acc[category] = amount;
-        }
-        return acc;
-    }, {});
-
-    // Convert to array for charts
-    const categoryChartData = Object.keys(categoryData).map(category => ({
-        name: category,
-        value: categoryData[category],
-        amount: categoryData[category]
-    }));
-
-    // Sort by amount for bar chart
-    const sortedCategoryData = [...categoryChartData].sort((a, b) => b.value - a.value);
-
-    // Calculate monthly expenses
-    const monthlyData = expenses.reduce((acc, expense) => {
-        const date = new Date(expense.date);
-        const monthYear = `${date.toLocaleString('default', { month: 'short' })} ${date.getFullYear()}`;
-        const amount = Number(expense.amount);
-
-        if (acc[monthYear]) {
-            acc[monthYear] += amount;
-        } else {
-            acc[monthYear] = amount;
-        }
-        return acc;
-    }, {});
-
-    const monthlyChartData = Object.keys(monthlyData).map(month => ({
-        month,
-        amount: monthlyData[month]
-    }));
-
-    // Calculate totals
-    const totalExpenses = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
-    const avgExpense = expenses.length > 0 ? totalExpenses / expenses.length : 0;
-    const highestExpense = expenses.length > 0 ? Math.max(...expenses.map(e => Number(e.amount))) : 0;
-
-    // Calculate insights
-    const topCategory = sortedCategoryData.length > 0 ? sortedCategoryData[0] : null;
-    const topCategoryPercentage = topCategory ? ((topCategory.value / totalExpenses) * 100).toFixed(1) : 0;
-
-    // Category colors mapping
-    const CATEGORY_COLORS = {
-        'Food': '#10b981',
-        'Transport': '#3b82f6',
-        'Entertainment': '#f59e0b',
-        'Health': '#ef4444',
-        'Shopping': '#8b5cf6',
-        'Bills': '#14b8a6',
-        'Education': '#f97316',
-        'Others': '#ec4899',
-        'Office': '#06b6d4',
-        'Movies': '#a855f7'
-    };
-
-    const getCategoryColor = (category, index) => {
-        return CATEGORY_COLORS[category] || ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#f97316', '#ec4899'][index % 8];
-    };
-
-    const COLORS = sortedCategoryData.map((item, index) => getCategoryColor(item.name, index));
-    return (
-        <div className="expense-report">
-            {/* Summary Cards */}
-            <div className="report-summary">
-                <div className="summary-card">
-                    <div className="summary-icon">💰</div>
-                    <div className="summary-info">
-                        <div className="summary-label">Total Expenses</div>
-                        <div className="summary-value">₹{totalExpenses.toFixed(2)}</div>
-                    </div>
-                </div>
-                <div className="summary-card">
-                    <div className="summary-icon">📊</div>
-                    <div className="summary-info">
-                        <div className="summary-label">Average Expense</div>
-                        <div className="summary-value">₹{avgExpense.toFixed(2)}</div>
-                    </div>
-                </div>
-                <div className="summary-card">
-                    <div className="summary-icon">📈</div>
-                    <div className="summary-info">
-                        <div className="summary-label">Highest Expense</div>
-                        <div className="summary-value">₹{highestExpense.toFixed(2)}</div>
-                    </div>
-                </div>
-            </div>
-
-            {expenses.length === 0 ? (
-                <div className="no-data">
-                    <span className="no-data-icon">📊</span>
-                    <p>No expense data available</p>
-                    <p className="no-data-hint">Add some expenses to see reports</p>
-                </div>
-            ) : (
-                <>
-                    {/* Insight Cards */}
-                    {topCategory && (
-                        <div className="insight-cards">
-                            <div className="insight-card warning">
-                                <span className="insight-icon">⚠️</span>
-                                <div className="insight-content">
-                                    <p className="insight-text">
-                                        <strong>{topCategory.name}</strong> takes <strong>{topCategoryPercentage}%</strong> of your expenses
-                                    </p>
-                                </div>
-                            </div>
-                            {topCategoryPercentage > 50 && (
-                                <div className="insight-card tip">
-                                    <span className="insight-icon">💡</span>
-                                    <div className="insight-content">
-                                        <p className="insight-text">
-                                            Consider setting a budget limit for {topCategory.name}
-                                        </p>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* Bar Chart - Category Comparison */}
-                    <div className="report-section report-section-chart">
-                        <h3 className="section-title">📊 Top Categories Comparison</h3>
-                        <div className="chart-container">
-                            <ResponsiveContainer width="100%" height={chartHeight}>
-                                <BarChart data={sortedCategoryData.slice(0, 7)} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                    <XAxis
-                                        dataKey="name"
-                                        angle={-45}
-                                        textAnchor="end"
-                                        height={80}
-                                        interval={0}
-                                        tick={{ fontSize: isMobile ? 11 : 13, fill: '#6b7280' }}
-                                    />
-                                    <YAxis
-                                        tick={{ fontSize: 13, fill: '#6b7280' }}
-                                        tickFormatter={(value) => `₹${value}`}
-                                        domain={[0, (dataMax) => Math.ceil(dataMax * 1.2)]}
-                                        allowDataOverflow={false}
-                                    />
-                                    <Tooltip
-                                        formatter={(value) => [`₹${value.toFixed(2)}`, 'Amount']}
-                                        contentStyle={{ background: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 12px' }}
-                                    />
-                                    <Bar dataKey="value" radius={[8, 8, 0, 0]} animationDuration={800}>
-                                        {sortedCategoryData.slice(0, 7).map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={getCategoryColor(entry.name, index)} />
-                                        ))}
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-                    {/* Category Table */}
-                    <div className="report-section report-section-table">
-                        <div className="section-header">
-                            <h3 className="section-title">Category Breakdown</h3>
-                            <button className="export-btn" onClick={exportToCSV}>
-                                <span>📥</span> Export CSV
-                            </button>
-                        </div>
-                        <div className="table-container">
-                            <table className="report-table">
-                                <thead>
-                                    <tr>
-                                        <th>Category</th>
-                                        <th>Amount</th>
-                                        <th>Percentage</th>
-                                        <th>Count</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {sortedCategoryData.map((item) => {
-                                        const count = expenses.filter(e => e.category === item.name).length;
-                                        const percentage = ((item.value / totalExpenses) * 100).toFixed(1);
-                                        return (
-                                            <tr key={item.name}>
-                                                <td data-label="Category">
-                                                    <span className="category-name">{item.name}</span>
-                                                </td>
-                                                <td data-label="Amount" className="amount-cell">₹{item.value.toFixed(2)}</td>
-                                                <td data-label="Percentage">
-                                                    <div className="percentage-bar">
-                                                        <div
-                                                            className="percentage-fill"
-                                                            style={{ width: `${percentage}%` }}
-                                                        ></div>
-                                                        <span className="percentage-text">{percentage}%</span>
-                                                    </div>
-                                                </td>
-                                                <td data-label="Count" className="count-cell">{count}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    {/* Donut Chart */}
-                    <div className="report-section report-section-chart">
-                        <h3 className="section-title">🍩 Expense Distribution (Donut Chart)</h3>
-                        <div className="chart-container pie-chart-container">
-                            <ResponsiveContainer width="100%" height={chartHeight}>
-                                <PieChart>
-                                    <Pie
-                                        data={sortedCategoryData.slice(0, 7)}
-                                        cx="50%"
-                                        cy={isMobile ? "45%" : "46%"}
-                                        outerRadius={isMobile ? 95 : 120}
-                                        innerRadius={isMobile ? 58 : 75}
-                                        dataKey="value"
-                                        label={!isMobile ? ({ name, percent }) => `${(percent * 100).toFixed(1)}%` : false}
-                                        labelLine={!isMobile}
-                                        animationDuration={800}
-                                        animationBegin={0}
-                                    >
-                                        {sortedCategoryData.slice(0, 7).map((entry, index) => (
-                                            <Cell
-                                                key={`cell-${index}`}
-                                                fill={getCategoryColor(entry.name, index)}
-                                                style={{ cursor: 'pointer' }}
-                                            />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip
-                                        formatter={(value, name, props) => [
-                                            `₹${value.toFixed(2)} (${((value / totalExpenses) * 100).toFixed(1)}%)`,
-                                            props.payload.name
-                                        ]}
-                                        contentStyle={{ background: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '12px 16px', fontSize: '14px' }}
-                                    />
-                                    <Legend
-                                        layout="horizontal"
-                                        align="center"
-                                        verticalAlign="bottom"
-                                        formatter={(value, entry) => (
-                                            <span style={{ fontSize: isMobile ? '12px' : '14px', color: '#1f2937', fontWeight: '500' }}>
-                                                {value}
-                                            </span>
-                                        )}
-                                        wrapperStyle={{ paddingTop: isMobile ? '10px' : '12px' }}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-
-                    {/* Monthly Trend */}
-                    <div className="report-section report-section-chart report-section-last">
-                        <h3 className="section-title">📈 Monthly Spending Trend</h3>
-                        <div className="chart-container">
-                            <ResponsiveContainer width="100%" height={chartHeight}>
-                                <LineChart data={monthlyChartData} margin={{ top: 20, right: 40, left: 20, bottom: isMobile ? 60 : 100 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                    <XAxis
-                                        dataKey="month"
-                                        angle={-45}
-                                        textAnchor="end"
-                                        height={isMobile ? 60 : 100}
-                                        interval={0}
-                                        tick={{ fontSize: isMobile ? 10 : 13, fill: '#6b7280' }}
-                                    />
-                                    <YAxis
-                                        tick={{ fontSize: isMobile ? 11 : 13, fill: '#6b7280' }}
-                                        domain={[0, (dataMax) => Math.ceil(dataMax * 1.2)]}
-                                        tickFormatter={(value) => `₹${value}`}
-                                        allowDataOverflow={false}
-                                    />
-                                    <Tooltip
-                                        formatter={(value) => [`₹${value.toFixed(2)}`, 'Amount']}
-                                        contentStyle={{ background: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 12px' }}
-                                    />
-                                    <Legend wrapperStyle={{ paddingTop: '20px', fontSize: '14px' }} />
-                                    <Line
-                                        type="monotone"
-                                        dataKey="amount"
-                                        stroke="#10b981"
-                                        strokeWidth={3}
-                                        dot={{ fill: '#10b981', r: 6 }}
-                                        activeDot={{ r: 8 }}
-                                        name="Monthly Expenses (₹)"
-                                        animationDuration={800}
-                                    />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-                </>
-            )}
+      {top && (
+        <div className="insight">
+          <i style={{ background: colorOf(top.name) }} />
+          <p>
+            <strong>{top.name}</strong> makes up {topPct.toFixed(1)}% of your spending.
+            {topPct > 50 && ` Consider setting a budget limit for it.`}
+          </p>
         </div>
-    );
-}
+      )}
 
+      <section className="card report-card">
+        <h2>By category</h2>
+        <div className="donut">
+          <ResponsiveContainer width="100%" height={220}>
+            <PieChart>
+              <Pie data={byCategory} dataKey="value" innerRadius={70} outerRadius={96} paddingAngle={byCategory.length > 1 ? 3 : 0} stroke="none" cornerRadius={6}>
+                {byCategory.map((c) => <Cell key={c.name} fill={colorOf(c.name)} />)}
+              </Pie>
+              <Tooltip {...tip} formatter={(v, n, p) => [inr(v), p.payload.name]} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="donut-center"><b>{inrShort(total)}</b><span>spent</span></div>
+        </div>
+
+        <div className="breakdown">
+          {byCategory.map((c) => (
+            <div className="bd-row" key={c.name}>
+              <div className="bd-top">
+                <div className="bd-name"><i style={{ background: colorOf(c.name) }} />
+                  <div><div>{c.name}</div><small>{c.count} {c.count === 1 ? 'expense' : 'expenses'}</small></div>
+                </div>
+                <div className="bd-amt"><div>{inr(c.value)}</div><small>{((c.value / total) * 100).toFixed(1)}%</small></div>
+              </div>
+              <div className="bd-bar"><div style={{ width: `${(c.value / total) * 100}%`, background: colorOf(c.name) }} /></div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card report-card">
+        <h2>By month</h2>
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={byMonth} margin={{ top: 8, right: 0, left: -8, bottom: 0 }}>
+            <XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fill: '#8c97a9', fontSize: 12 }} />
+            <YAxis tickLine={false} axisLine={false} width={48} tickFormatter={inrShort} tick={{ fill: '#8c97a9', fontSize: 12 }} />
+            <Tooltip {...tip} formatter={(v) => [inr(v), 'Spent']} />
+            <Bar dataKey="amount" fill="#e6b566" radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={600} />
+          </BarChart>
+        </ResponsiveContainer>
+      </section>
+
+      <button type="button" className="btn export-btn" onClick={exportToCSV}>
+        <Icon name="download" size={19} /> Export as CSV
+      </button>
+    </div>
+  );
+}
 export default ExpenseReport;
